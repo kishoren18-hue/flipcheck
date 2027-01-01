@@ -49,6 +49,8 @@ flipcheck examples/questions.jsonl --backend gemini --model gemini-3.5-flash-lit
 flipcheck examples/questions.jsonl --backend command --cmd "ollama run llama3.1" --html report.html
 ```
 
+Add `--csv results.csv` to any command above to save one row per question alongside the HTML report. Questions without an answer have blank gold and correctness fields.
+
 Input is JSONL with `question` and optional `id` and `answer`. Without `answer` you still get flip rate and agreement; with it you also get accuracy and the stability AUROC.
 
 Use `--answer-type number|yesno|choice` when answers have a fixed form so normalization is exact. Use `--max-flip-rate 0.1` to make it fail a CI job.

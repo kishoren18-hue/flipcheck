@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 from pathlib import Path
@@ -36,6 +37,7 @@ def main(argv=None) -> int:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--html", help="write an HTML report here")
     ap.add_argument("--jsonl", help="write per-question results here")
+    ap.add_argument("--csv", metavar="PATH", help="write one CSV row per question")
     ap.add_argument("--max-flip-rate", type=float, help="exit 1 if the flip rate exceeds this (for CI)")
     ap.add_argument("--samples", type=int, default=1,
                     help="ask each wording this many times (use with --temperature > 0) to separate "
@@ -67,6 +69,14 @@ def main(argv=None) -> int:
         with open(a.jsonl, "w") as f:
             for r in results:
                 f.write(json.dumps(r.as_dict()) + "\n")
+    if a.csv:
+        fields = ("id", "question", "gold", "majority", "agreement", "flipped", "n_distinct",
+                  "majority_correct", "original_correct")
+        with open(a.csv, "w", encoding="utf-8", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(fields)
+            for result in results:
+                writer.writerow(getattr(result, field) for field in fields)
     if a.html:
         Path(a.html).write_text(to_html(results, s, repr(backend), f"temperature={a.temperature}, samples per wording={a.samples}"))
         print(f"report: {a.html}", file=sys.stderr)

@@ -1,4 +1,6 @@
+import csv
 import json
+import shlex
 import sys
 
 import pytest
@@ -57,8 +59,11 @@ def test_summary_and_stability_auroc():
     assert "flipcheck report" in html and "Flip rate" in html
 
 
+FAKE_CMD = shlex.join([sys.executable, "-c", "import sys; sys.stdin.read(); print('Answer: 42')"])
+
+
 def test_command_backend_roundtrip():
-    b = Command(f"{sys.executable} -c \"import sys; sys.stdin.read(); print('Answer: 42')\"")
+    b = Command(FAKE_CMD)
     assert b("anything").strip() == "Answer: 42"
 
 
@@ -66,10 +71,26 @@ def test_cli_with_command_backend(tmp_path):
     q = tmp_path / "q.jsonl"
     q.write_text(json.dumps({"question": "What is 6 times 7?", "answer": "42"}) + "\n")
     out = tmp_path / "r.html"
-    cmd = f"{sys.executable} -c \"import sys; sys.stdin.read(); print('Answer: 42')\""
-    assert main([str(q), "--backend", "command", "--cmd", cmd, "--variants", "4", "--answer-type", "number",
+    assert main([str(q), "--backend", "command", "--cmd", FAKE_CMD, "--variants", "4", "--answer-type", "number",
                  "--html", str(out), "--max-flip-rate", "0", "--cache", str(tmp_path / "c.jsonl")]) == 0
     assert out.exists()
+
+
+def test_cli_csv_per_question(tmp_path):
+    questions = tmp_path / "questions.jsonl"
+    question = 'What is "six",\ntimes seven?'
+    items = [{"id": "a", "question": question, "answer": "42"}, {"question": "6 * 7?"}]
+    questions.write_text("".join(json.dumps(item) + "\n" for item in items))
+    out = tmp_path / "results.csv"
+    assert main([str(questions), "--backend", "command", "--cmd", FAKE_CMD, "--variants", "2",
+                 "--answer-type", "number", "--csv", str(out), "--no-cache"]) == 0
+    with out.open(encoding="utf-8", newline="") as f:
+        assert list(csv.reader(f)) == [
+            ["id", "question", "gold", "majority", "agreement", "flipped", "n_distinct",
+             "majority_correct", "original_correct"],
+            ["a", question, "42", "42", "1.0", "False", "1", "True", "True"],
+            ["q2", "6 * 7?", "", "42", "1.0", "False", "1", "", ""],
+        ]
 
 
 def test_cache_resumes_without_new_calls(tmp_path):
